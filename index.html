@@ -1,0 +1,312 @@
+
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CommHub - Village Notice Board</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --primary: #795548;
+      --accent: #4caf50;
+      --sidebar-bg: #3e2723;
+      --card-bg: rgba(255, 255, 255, 0.85);
+      --text-color: #2e2e2e;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: 'Poppins', sans-serif;
+    }
+
+    body {
+      margin: 0;
+      display: flex;
+      height: 100vh;
+      color: var(--text-color);
+      background: url('https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=1600&q=80') no-repeat center center fixed;
+      background-size: cover;
+      backdrop-filter: blur(3px);
+    }
+
+    aside {
+      width: 240px;
+      background: var(--sidebar-bg);
+      color: #fff;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    aside h2 {
+      font-size: 22px;
+      margin-bottom: 10px;
+    }
+
+    aside button {
+      padding: 10px;
+      border: none;
+      background: var(--primary);
+      color: white;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background-color 0.3s;
+    }
+
+    aside button:hover {
+      background: var(--accent);
+    }
+
+    .main {
+      flex-grow: 1;
+      padding: 30px;
+      overflow-y: auto;
+    }
+
+    .hero {
+      background: var(--primary);
+      color: white;
+      border-radius: 12px;
+      padding: 30px;
+      margin-bottom: 20px;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border-radius: 8px;
+      padding: 20px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      margin-bottom: 20px;
+    }
+
+    input, textarea {
+      width: 100%;
+      padding: 10px;
+      margin: 8px 0;
+      border: 1px solid #aaa;
+      border-radius: 6px;
+      background: #fffdf6;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border: none;
+      color: white;
+      padding: 10px 20px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background-color 0.3s;
+    }
+
+    .btn-primary:hover {
+      background: #388e3c;
+    }
+
+    .btn-danger {
+      background: #c62828;
+      border: none;
+      color: white;
+      padding: 8px 16px;
+      border-radius: 6px;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    img.notice-image {
+      width: 100%;
+      max-height: 200px;
+      object-fit: cover;
+      border-radius: 6px;
+      margin-bottom: 10px;
+    }
+
+    small {
+      display: block;
+      margin-top: 8px;
+      color: #555;
+    }
+
+    .avatar {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      margin-right: 8px;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body>
+
+<aside>
+  <h2>CommHub</h2>
+  <p>📌 Village Board</p>
+  <button onclick="toggleLogin()">Login</button>
+  <button onclick="togglePostPanel()">Post Notice</button>
+  <button onclick="logout()">Logout</button>
+</aside>
+
+<div class="main">
+  <section class="hero">
+    <h1>📣 Welcome Villagers!</h1>
+    <p>Public announcements and important updates for the community.</p>
+  </section>
+
+  <section id="login-section" class="card hidden">
+    <h3>Admin Login</h3>
+    <input type="email" id="email" placeholder="Email">
+    <input type="password" id="password" placeholder="Password">
+    <button class="btn-primary" onclick="login()">Login</button>
+  </section>
+
+  <section id="post-section" class="card hidden">
+    <h3>Create Announcement</h3>
+    <input type="text" id="title" placeholder="Title of Announcement">
+    <textarea id="content" placeholder="Details of Announcement"></textarea>
+    <input type="text" id="imageUrl" placeholder="Optional Image URL">
+    <button class="btn-primary" onclick="postNotice()">Publish</button>
+  </section>
+
+  <section>
+    <h2>📰 Community Feed</h2>
+    <div id="notices"></div>
+  </section>
+</div>
+
+<script type="module">
+  import { initializeApp } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js';
+  import { getFirestore, collection, addDoc, getDocs, query, orderBy, deleteDoc, doc } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js';
+  import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js';
+
+  const firebaseConfig = {
+     apiKey: "AIzaSyB97f0kojp8q68WUfre6-8TX7xSNxJw2d4",
+                authDomain: "noticeboard-a069f.firebaseapp.com",
+                projectId: "noticeboard-a069f",
+                storageBucket: "noticeboard-a069f.firebasestorage.app",
+                messagingSenderId: "12764664571",
+                appId: "1:12764664571:web:c2ab0ecca70620e3f8d65e"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const auth = getAuth();
+  let isAdmin = false;
+
+  async function postNotice() {
+    const title = document.getElementById('title').value;
+    const content = document.getElementById('content').value;
+    const imageUrl = document.getElementById('imageUrl').value;
+    const user = auth.currentUser;
+
+    if (title && content && user) {
+      await addDoc(collection(db, 'notices'), {
+        title,
+        content,
+        imageUrl: imageUrl || null,
+        postedBy: user.email,
+        avatar: user.photoURL || 'https://api.dicebear.com/6.x/initials/svg?seed=' + user.email,
+        timestamp: new Date()
+      });
+      alert('Announcement Published!');
+      document.getElementById('title').value = '';
+      document.getElementById('content').value = '';
+      document.getElementById('imageUrl').value = '';
+      loadNotices();
+    }
+  }
+
+  async function loadNotices() {
+    const noticesDiv = document.getElementById('notices');
+    noticesDiv.innerHTML = '';
+    const q = query(collection(db, 'notices'), orderBy('timestamp', 'desc'));
+    const querySnapshot = await getDocs(q);
+
+    querySnapshot.forEach(docSnapshot => {
+      const notice = docSnapshot.data();
+      const noticeId = docSnapshot.id;
+      const time = notice.timestamp?.toDate?.().toLocaleString() || '';
+      const imageHTML = notice.imageUrl ? `<img class="notice-image" src="${notice.imageUrl}" alt="Notice Image">` : '';
+      const avatar = notice.avatar || 'https://api.dicebear.com/6.x/initials/svg?seed=admin';
+
+      const noticeHTML = `
+        <div class="card">
+          ${imageHTML}
+          <h4>${notice.title}</h4>
+          <p>${notice.content}</p>
+          <small><img class="avatar" src="${avatar}" alt="Admin Avatar"><strong>Posted By:</strong> ${notice.postedBy || 'Unknown'} | <strong>Time:</strong> ${time}</small>
+          ${isAdmin ? `<button class="btn-danger" onclick="deleteNotice('${noticeId}')">Remove</button>` : ''}
+        </div>
+      `;
+      noticesDiv.innerHTML += noticeHTML;
+    });
+  }
+
+  async function deleteNotice(id) {
+    if (confirm('Remove this announcement?')) {
+      await deleteDoc(doc(db, 'notices', id));
+      loadNotices();
+    }
+  }
+
+  function login() {
+    const email = document.getElementById('email').value;
+    const password = document.getElementById('password').value;
+    signInWithEmailAndPassword(auth, email, password)
+      .then(() => {
+        alert('Admin Access Granted');
+        document.getElementById('login-section').classList.add('hidden');
+      })
+      .catch(err => {
+        alert('Login Failed: ' + err.message);
+      });
+  }
+
+  function logout() {
+    signOut(auth);
+    alert('Logged out');
+  }
+
+  onAuthStateChanged(auth, (user) => {
+    isAdmin = !!user;
+
+    const postPanel = document.getElementById('post-section');
+    const loginPanel = document.getElementById('login-section');
+
+    if (user) {
+      postPanel.classList.remove('hidden');
+    } else {
+      postPanel.classList.add('hidden');
+      loginPanel.classList.add('hidden');
+    }
+
+    loadNotices();
+  });
+
+  window.postNotice = postNotice;
+  window.deleteNotice = deleteNotice;
+  window.login = login;
+  window.logout = logout;
+</script>
+
+<script>
+  function toggleLogin() {
+    document.getElementById('login-section').classList.toggle('hidden');
+    document.getElementById('post-section').classList.add('hidden');
+  }
+
+  function togglePostPanel() {
+    document.getElementById('post-section').classList.toggle('hidden');
+    document.getElementById('login-section').classList.add('hidden');
+  }
+</script>
+
+</body>
+</html>
